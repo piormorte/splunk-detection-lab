@@ -1,0 +1,13 @@
+<nav search_view="search" color="#1F3A5F">
+  <view name="detection_lab" default="true" />
+  <collection label="Detections">
+    <saved name="DL-001 Encoded PowerShell command (T1059.001)" />
+    <saved name="DL-002 Discovery command burst (T1033, T1087.001, T1082, T1016)" />
+    <saved name="DL-003 Scheduled task created (T1053.005)" />
+    <saved name="DL-004 Registry Run key modified (T1547.001)" />
+    <saved name="DL-005 Local user account created (T1136.001)" />
+  </collection>
+  <view name="search" />
+  <view name="reports" />
+  <view name="dashboards" />
+</nav>

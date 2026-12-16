@@ -97,6 +97,7 @@ splunk-detection-lab/
 │       ├── inputs.conf              # receiving port 9997
 │       ├── props.conf, transforms.conf  # XML field extraction
 │       ├── savedsearches.conf       # DL-001 … DL-005
+│       ├── data/ui/nav/default.xml  # app menu
 │       └── data/ui/views/detection_lab.xml  # dashboard
 ├── forwarder/                       # Universal Forwarder inputs/outputs
 ├── setup/enable-native-audit.ps1    # native Windows auditing (when Sysmon is not available)
