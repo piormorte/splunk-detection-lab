@@ -128,4 +128,4 @@ Run the simulations only on a machine you own and control. They are harmless by 
 
 **Yuri Martins** ([piormorte](https://github.com/piormorte)): cybersecurity student focused on SOC, Blue Team and detection engineering.
 
-[LinkedIn](https://www.linkedin.com/in/yuri-martins-581500431/) · [Mini SOC Lab](https://github.com/piormorte/mini-soc-lab) · [Studies](https://github.com/piormorte/studies) · [TryHackMe](https://tryhackme.com/p/piormorte)
+[LinkedIn](https://www.linkedin.com/in/yuri-martins-soc/) · [Mini SOC Lab](https://github.com/piormorte/mini-soc-lab) · [Studies](https://github.com/piormorte/studies) · [TryHackMe](https://tryhackme.com/p/piormorte)
