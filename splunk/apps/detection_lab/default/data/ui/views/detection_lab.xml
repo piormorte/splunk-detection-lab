@@ -1,6 +1,6 @@
 <dashboard version="1.1" theme="dark">
   <label>Detection Lab: overview</label>
-  <description>Hits per detection rule and the latest Sysmon process activity.</description>
+  <description>Hits per detection rule and the latest process activity (Sysmon or native Windows events).</description>
   <fieldset submitButton="false">
     <input type="time" token="t">
       <label>Time range</label>
@@ -23,7 +23,7 @@
     <panel>
       <title>DL-003 Scheduled task</title>
       <single>
-        <search><query>| savedsearch "DL-003 Scheduled task created from the command line (T1053.005)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+        <search><query>| savedsearch "DL-003 Scheduled task created (T1053.005)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
       </single>
     </panel>
     <panel>
@@ -41,16 +41,16 @@
   </row>
   <row>
     <panel>
-      <title>Sysmon events by type</title>
+      <title>Events by source and type</title>
       <chart>
-        <search><query>index=sysmon | stats count BY EventID | sort - count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+        <search><query>index=sysmon OR index=wineventlog | eval type=index.":".EventID | stats count BY type | sort - count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
         <option name="charting.chart">bar</option>
       </chart>
     </panel>
     <panel>
       <title>Latest process creations</title>
       <table>
-        <search><query>index=sysmon EventID=1 | table _time Computer User ParentImage Image CommandLine | head 50</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+        <search><query>(index=sysmon EventID=1) OR (index=wineventlog EventID=4688) | eval user=coalesce(User, SubjectUserName), parent=coalesce(ParentImage, ParentProcessName), process=coalesce(Image, NewProcessName) | table _time Computer user parent process CommandLine | head 50</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
       </table>
     </panel>
   </row>

@@ -1,13 +1,13 @@
 # Detections
 
-Each rule lives in [`savedsearches.conf`](../splunk/apps/detection_lab/default/savedsearches.conf) and shows up as a report in the **Detection Lab** app. For each one: what it detects, why it matters, how to triage it and what can cause false positives.
+Every rule accepts Sysmon **or** native Windows Security events: fields are normalized with `coalesce()`, so the same search works on hosts with or without Sysmon. Each rule lives in [`savedsearches.conf`](../splunk/apps/detection_lab/default/savedsearches.conf) and shows up as a report in the **Detection Lab** app. For each one: what it detects, why it matters, how to triage it and what can cause false positives.
 
 | ID | Technique | Data source | Severity |
 |---|---|---|---|
-| DL-001 | [T1059.001](https://attack.mitre.org/techniques/T1059/001/) PowerShell | Sysmon 1 | High |
-| DL-002 | [T1033](https://attack.mitre.org/techniques/T1033/), [T1087.001](https://attack.mitre.org/techniques/T1087/001/), [T1082](https://attack.mitre.org/techniques/T1082/), [T1016](https://attack.mitre.org/techniques/T1016/) Discovery | Sysmon 1 | Medium |
-| DL-003 | [T1053.005](https://attack.mitre.org/techniques/T1053/005/) Scheduled Task | Sysmon 1 | Medium |
-| DL-004 | [T1547.001](https://attack.mitre.org/techniques/T1547/001/) Registry Run Keys | Sysmon 13 | High |
+| DL-001 | [T1059.001](https://attack.mitre.org/techniques/T1059/001/) PowerShell | Sysmon 1 / Security 4688 | High |
+| DL-002 | [T1033](https://attack.mitre.org/techniques/T1033/), [T1087.001](https://attack.mitre.org/techniques/T1087/001/), [T1082](https://attack.mitre.org/techniques/T1082/), [T1016](https://attack.mitre.org/techniques/T1016/) Discovery | Sysmon 1 / Security 4688 | Medium |
+| DL-003 | [T1053.005](https://attack.mitre.org/techniques/T1053/005/) Scheduled Task | Sysmon 1 / Security 4688 + 4698 | Medium |
+| DL-004 | [T1547.001](https://attack.mitre.org/techniques/T1547/001/) Registry Run Keys | Sysmon 13 / Security 4657 | High |
 | DL-005 | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) Local Account | Security 4720 | High |
 
 ---
@@ -15,9 +15,10 @@ Each rule lives in [`savedsearches.conf`](../splunk/apps/detection_lab/default/s
 ## DL-001 Encoded PowerShell command
 
 ```spl
-index=sysmon EventID=1 (Image="*\\powershell.exe" OR Image="*\\pwsh.exe")
-  (CommandLine="*-EncodedCommand*" OR CommandLine="*-enc *" OR CommandLine="* -e *" OR CommandLine="* -ec *")
-| table _time Computer User ParentImage Image CommandLine
+(index=sysmon EventID=1) OR (index=wineventlog EventID=4688)
+| eval process=lower(coalesce(Image, NewProcessName)), parent=coalesce(ParentImage, ParentProcessName), user=coalesce(User, SubjectUserName)
+| where match(process, "(powershell|pwsh)\.exe$") AND match(CommandLine, "(?i)\s-(e|ec|enc|encodedcommand)\s")
+| table _time Computer user parent process CommandLine
 ```
 
 **Why it matters:** `-EncodedCommand` takes a Base64 script, which hides the real command from a quick look at the logs. Malware loaders and phishing payloads use it constantly.
@@ -29,12 +30,11 @@ index=sysmon EventID=1 (Image="*\\powershell.exe" OR Image="*\\pwsh.exe")
 ## DL-002 Discovery command burst
 
 ```spl
-index=sysmon EventID=1 (Image="*\\whoami.exe" OR Image="*\\net.exe" OR Image="*\\net1.exe"
-  OR Image="*\\systeminfo.exe" OR Image="*\\ipconfig.exe" OR Image="*\\hostname.exe"
-  OR Image="*\\quser.exe" OR Image="*\\nltest.exe")
-| eval tool=lower(mvindex(split(Image, "\\"), -1))
+(index=sysmon EventID=1) OR (index=wineventlog EventID=4688)
+| eval process=lower(coalesce(Image, NewProcessName)), user=coalesce(User, SubjectUserName), tool=mvindex(split(process, "\\"), -1)
+| search tool IN ("whoami.exe", "net.exe", "net1.exe", "systeminfo.exe", "ipconfig.exe", "hostname.exe", "quser.exe", "nltest.exe")
 | bin _time span=5m
-| stats dc(tool) AS distinct_tools values(tool) AS tools values(CommandLine) AS commands BY _time Computer User
+| stats dc(tool) AS distinct_tools values(tool) AS tools values(CommandLine) AS commands BY _time Computer user
 | where distinct_tools >= 3
 ```
 
@@ -44,31 +44,35 @@ index=sysmon EventID=1 (Image="*\\whoami.exe" OR Image="*\\net.exe" OR Image="*\
 
 **False positives:** IT staff troubleshooting, inventory scripts. Tune the threshold or exclude known admin accounts and tools.
 
-**Known limit:** `bin` uses fixed 5-minute buckets, so a burst that crosses a bucket boundary can be split. A sliding window (`streamstats time_window=5m`) is the next improvement.
+**Known limit:** with native logs, `net user` also starts `net1.exe`, so one command counts as two tools; the threshold of 3 still needs at least two real commands. `bin` uses fixed 5-minute buckets, so a burst that crosses a bucket boundary can be split. A sliding window (`streamstats time_window=5m`) is the next improvement.
 
-## DL-003 Scheduled task created from the command line
+## DL-003 Scheduled task created
 
 ```spl
-index=sysmon EventID=1 Image="*\\schtasks.exe" CommandLine="*/create*"
-| table _time Computer User ParentImage CommandLine
+(index=sysmon EventID=1) OR (index=wineventlog (EventID=4688 OR EventID=4698))
+| eval process=lower(coalesce(Image, NewProcessName)), user=coalesce(User, SubjectUserName), eid=tonumber(EventID)
+| where eid=4698 OR (match(process, "schtasks\.exe$") AND match(CommandLine, "(?i)/create"))
+| eval evidence=if(eid=4698, "Security 4698: task registered", "process: schtasks /create"), detail=coalesce(CommandLine, TaskName)
+| table _time Computer user evidence detail
 ```
 
 **Why it matters:** scheduled tasks let code run later, at logon or with SYSTEM rights. They are one of the most used persistence methods on Windows.
 
-**Triage:** read the `/tr` (what it runs) and `/sc` / `/ru` (when and as whom). Paths in `AppData`, `Temp` or `ProgramData`, or script interpreters (`powershell`, `mshta`, `rundll32`), are red flags. Confirm with Security event 4698.
+**Triage:** read the `/tr` (what it runs) and `/sc` / `/ru` (when and as whom). Paths in `AppData`, `Temp` or `ProgramData`, or script interpreters (`powershell`, `mshta`, `rundll32`), are red flags. The rule also catches Security event 4698 (task registered), which fires whatever tool created the task.
 
 **False positives:** software installers and updaters. Most come from signed installers with predictable task names.
 
 ## DL-004 Registry Run key modified
 
 ```spl
-index=sysmon EventID=13 TargetObject="*\\CurrentVersion\\Run*"
-| table _time Computer User Image TargetObject Details
+(index=sysmon EventID=13 TargetObject="*\\CurrentVersion\\Run*") OR (index=wineventlog EventID=4657 ObjectName="*\\CurrentVersion\\Run*")
+| eval key=coalesce(TargetObject, ObjectName), value_name=ObjectValueName, value=coalesce(Details, NewValue), process=coalesce(Image, ProcessName), user=coalesce(User, SubjectUserName)
+| table _time Computer user process key value_name value
 ```
 
 **Why it matters:** anything under `Run` / `RunOnce` starts automatically at logon. It is simple, works without admin rights (in `HKCU`) and is very common in commodity malware.
 
-**Triage:** what process wrote the value (`Image`) and what will it run (`Details`)? Unsigned binaries or scripts in user-writable folders are suspicious.
+**Triage:** what process wrote the value (`process`) and what will it run (`value`)? Unsigned binaries or scripts in user-writable folders are suspicious.
 
 **False positives:** legitimate apps adding themselves to startup (chat apps, cloud sync clients). Baseline the usual values per machine.
 
