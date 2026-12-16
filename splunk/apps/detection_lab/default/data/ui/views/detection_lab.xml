@@ -1,0 +1,57 @@
+<dashboard version="1.1" theme="dark">
+  <label>Detection Lab: overview</label>
+  <description>Hits per detection rule and the latest Sysmon process activity.</description>
+  <fieldset submitButton="false">
+    <input type="time" token="t">
+      <label>Time range</label>
+      <default><earliest>-24h@h</earliest><latest>now</latest></default>
+    </input>
+  </fieldset>
+  <row>
+    <panel>
+      <title>DL-001 Encoded PowerShell</title>
+      <single>
+        <search><query>| savedsearch "DL-001 Encoded PowerShell command (T1059.001)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </single>
+    </panel>
+    <panel>
+      <title>DL-002 Discovery burst</title>
+      <single>
+        <search><query>| savedsearch "DL-002 Discovery command burst (T1033, T1087.001, T1082, T1016)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </single>
+    </panel>
+    <panel>
+      <title>DL-003 Scheduled task</title>
+      <single>
+        <search><query>| savedsearch "DL-003 Scheduled task created from the command line (T1053.005)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </single>
+    </panel>
+    <panel>
+      <title>DL-004 Run key</title>
+      <single>
+        <search><query>| savedsearch "DL-004 Registry Run key modified (T1547.001)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </single>
+    </panel>
+    <panel>
+      <title>DL-005 New local user</title>
+      <single>
+        <search><query>| savedsearch "DL-005 Local user account created (T1136.001)" | stats count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Sysmon events by type</title>
+      <chart>
+        <search><query>index=sysmon | stats count BY EventID | sort - count</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+        <option name="charting.chart">bar</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Latest process creations</title>
+      <table>
+        <search><query>index=sysmon EventID=1 | table _time Computer User ParentImage Image CommandLine | head 50</query><earliest>$t.earliest$</earliest><latest>$t.latest$</latest></search>
+      </table>
+    </panel>
+  </row>
+</dashboard>

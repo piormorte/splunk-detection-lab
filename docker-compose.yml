@@ -1,0 +1,28 @@
+# Splunk Detection Lab: single Splunk instance (indexer + search head).
+# Starting this container means you accept the Splunk General Terms and license:
+# https://www.splunk.com/en_us/legal/splunk-general-terms.html
+services:
+  splunk:
+    image: splunk/splunk:9.4
+    container_name: splunk-lab
+    hostname: splunk-lab
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:?Set SPLUNK_PASSWORD in .env (see .env.example)}
+      # No license set: Splunk starts on its 60-day Enterprise trial (500 MB/day).
+      # When it ends, switch to the Free license in Settings > Licensing.
+      # The detections in this lab are reports and dashboard panels, so they keep working on Free.
+    ports:
+      # Bound to localhost only: the lab is never exposed to the network.
+      - "127.0.0.1:8000:8000" # Splunk Web
+      - "127.0.0.1:9997:9997" # receives events from the Universal Forwarder
+    volumes:
+      - ./splunk/apps/detection_lab:/opt/splunk/etc/apps/detection_lab
+      - splunk-var:/opt/splunk/var
+      - splunk-etc:/opt/splunk/etc
+    restart: unless-stopped
+
+volumes:
+  splunk-var:
+  splunk-etc:
